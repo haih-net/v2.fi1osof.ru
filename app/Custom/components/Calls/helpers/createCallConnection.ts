@@ -12,6 +12,7 @@ import type {
   RemoteCallPeer,
 } from '../interfaces'
 
+import { nanoid } from 'nanoid'
 import { createCallSignaling } from './createCallSignaling'
 
 interface PeerRuntime {
@@ -172,7 +173,7 @@ export function createCallConnection(
       settingAnswer: false,
       candidates: [],
       queue: Promise.resolve(),
-      connectionId: localId < id ? crypto.randomUUID() : connectionId,
+      connectionId: localId < id ? nanoid() : connectionId,
       needsRecovery: false,
       signalingConnected: connected,
     }

@@ -1,5 +1,6 @@
 import { withAccessToken } from '../AccessToken/helpers/withAccessToken'
 import React, { useCallback, useEffect, useReducer, useRef } from 'react'
+import { nanoid } from 'nanoid'
 import {
   useCreateAccessTokenMutation,
   useSubmitFeedbackMutation,
@@ -61,7 +62,7 @@ export const FeedbackForm: React.FC = () => {
       openedAt: Date.now(),
       error: '',
       receipt: '',
-      requestId: crypto.randomUUID(),
+      requestId: nanoid(),
     })
     return () => {
       document.body.style.overflow = overflow
