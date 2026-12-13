@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     build:
       target: production
+  codex:
+    restart: unless-stopped
   traefik:
     restart: unless-stopped
     ports:

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { useApolloClient } from '@apollo/client/react'
 import { labels, localized, locationParts } from '../../pages/Site/data'
-import { useAppContext } from '../../hooks/useAppContext'
+import { useAppContext } from '../AppContext'
 import { SiteShell } from './styles'
 import { ChatProvider } from '../Chat/ChatWidget/context'
 import { FeedbackForm } from '../Feedback'
@@ -72,9 +72,9 @@ export const SiteLayout: React.FC<React.PropsWithChildren> = ({ children }) => {
       <NavLink to="/prices" onClick={closeMenu}>
         Цены
       </NavLink>
-      <a href="https://t.me/Fi1osof" target="_blank" rel="noopener noreferrer">
+      {/* <a href="https://t.me/Fi1osof" target="_blank" rel="noopener noreferrer">
         Telegram ↗
-      </a>
+      </a> */}
     </>
   )
 
@@ -83,6 +83,7 @@ export const SiteLayout: React.FC<React.PropsWithChildren> = ({ children }) => {
     await client.resetStore()
     await navigate(localized('/', locale))
   }, [client, navigate, locale])
+
   const toggleMenu = React.useCallback(() => setOpen((value) => !value), [])
 
   const layout = (

@@ -80,6 +80,7 @@ beforeEach(async () => {
       },
     ])
     .returning('*')
+
   ;[owner, admin, blocked] = rows
 })
 afterEach(async () => {
@@ -96,12 +97,14 @@ describe('Пользователи и авторизация через Knex', (
         where: { [key]: owner[key] },
         data: { password },
       })
+
       expect(result.errors).toBeUndefined()
       const auth = result.data?.signin as { success: boolean; token: string }
       expect(auth.success).toBe(true)
       const req = {
         headers: { authorization: `Bearer ${auth.token}` },
       } as Request
+
       const context = await createContext(req, trx, trx)
       expect(context.currentUser?.id).toBe(owner.id)
       const me = await graphql({
@@ -109,6 +112,7 @@ describe('Пользователи и авторизация через Knex', (
         source: '{ me { id email } }',
         contextValue: context,
       })
+
       expect(me.data?.me).toEqual({ id: owner.id, email: owner.email })
       const payload = jwt.verify(auth.token, testSecret()) as jwt.JwtPayload
       expect(payload.type).toBe('Auth')
@@ -129,6 +133,7 @@ describe('Пользователи и авторизация через Knex', (
         where,
         data: { password: suppliedPassword },
       })
+
       expect(result.data?.signin).toEqual({
         success: false,
         token: null,
@@ -140,6 +145,7 @@ describe('Пользователи и авторизация через Knex', (
       where: { id: owner.id },
       data: { password },
     })
+
     expect(result.data?.signin).toMatchObject({
       success: false,
       message: 'Password not set',
@@ -155,6 +161,7 @@ describe('Пользователи и авторизация через Knex', (
         { userId: owner.id, tokenId: payload.tokenId, type: 'Auth', ...extra },
         testSecret(),
       )
+
     expect(await authenticate(`${token}x`, trx)).toBeNull()
     expect(await authenticate(sign({ type: 'Referrer' }), trx)).toBeNull()
     expect(await authenticate(sign({ userId: admin.id }), trx)).toBeNull()
@@ -177,6 +184,7 @@ describe('Пользователи и авторизация через Knex', (
       { userId: owner.id, type: 'Auth', tokenId },
       testSecret(),
     )
+
     expect((await authenticate(legacyToken, trx))?.id).toBe(owner.id)
     expect((await run('{ me { id } }')).data?.me).toBeNull()
   })
@@ -199,6 +207,7 @@ describe('Пользователи и авторизация через Knex', (
     })
     const query =
       'query($where: UserWhereUniqueInput!) { user(where: $where) { email EthAccount { id } TelegramAccount { id } Balance { amount } } }'
+
     for (const user of [null, admin]) {
       const result = await run(query, { where: { id: owner.id } }, user)
       expect(result.errors).toBeUndefined()
@@ -220,6 +229,7 @@ describe('Пользователи и авторизация через Knex', (
   it('сохраняет правила видимости статусов оригинала', async () => {
     const query =
       'query($where: UserWhereInput) { users(where: $where) { id } usersCount(where: $where) }'
+
     expect((await run(query, { where: { id: blocked.id } })).data).toEqual({
       users: [],
       usersCount: 0,
@@ -238,6 +248,7 @@ describe('Пользователи и авторизация через Knex', (
   it('применяет строковые фильтры, вложенное not и пагинацию', async () => {
     const query =
       'query($where: UserWhereInput, $skip: Int, $take: Int) { users(where: $where, skip: $skip, take: $take) { id } usersCount(where: $where) }'
+
     for (const fullname of [
       { equals: 'mixedcase test', mode: 'insensitive' },
       { contains: 'case', mode: 'insensitive' },
@@ -250,6 +261,7 @@ describe('Пользователи и авторизация через Knex', (
         where: { id: owner.id, fullname },
         take: 1,
       })
+
       expect(result.errors).toBeUndefined()
       expect(result.data).toEqual({ users: [{ id: owner.id }], usersCount: 1 })
     }
@@ -285,6 +297,7 @@ describe('Пользователи и авторизация через Knex', (
   it('обновляет свой профиль, проверяет MDX и bcrypt, не открывает sudo', async () => {
     const query =
       'mutation($data: CurrentUserUpdateInput!) { updateCurrentUser(data: $data) { id fullname content isAiAgent } }'
+
     expect(
       (await run(query, { data: { fullname: 'No' } })).errors?.[0].extensions
         .code,
@@ -305,6 +318,7 @@ describe('Пользователи и авторизация через Knex', (
       },
       owner,
     )
+
     expect(result.errors).toBeUndefined()
     const updated = await trx<UserRecord>('User').where('id', owner.id).first()
     expect(updated?.fullname).toBe('Updated')
@@ -331,10 +345,12 @@ describe('Пользователи и авторизация через Knex', (
   it('разрешает updateUser только sudo, запрещает изменение себя', async () => {
     const query =
       'mutation($where: UserWhereUniqueInput!, $data: UserUpdateDataInput!) { updateUser(where: $where, data: $data) { id status } }'
+
     const variables = {
       where: { id: owner.id },
       data: { status: 'blocked', password: 'admin-reset' },
     }
+
     for (const actor of [null, owner]) {
       expect(
         (await run(query, variables, actor)).errors?.[0].extensions.code,

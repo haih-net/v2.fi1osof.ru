@@ -9,7 +9,8 @@ for (const sudo of [false, true]) {
     const entries = Array.from({ length: 21 }, (_, index) => ({
       __typename: 'ChatMessageIndex',
       id: `message-${index}`,
-      chatId: 'a'.repeat(48),
+      chatDialogueId: 'a'.repeat(48),
+      userId: null,
       role: index % 2 ? 'assistant' : 'user',
       success: index === 20 ? false : index === 0 ? null : true,
       status: index === 20 ? 'error' : index === 0 ? 'unknown' : 'success',
@@ -17,11 +18,13 @@ for (const sudo of [false, true]) {
       pageUrl: null,
       usage: null,
     }))
+
     await page.route(/\/api\/?$/, async (route) => {
       const { operationName, variables } = route.request().postDataJSON() as {
         operationName: string
         variables: { messageId: string }
       }
+
       operations.push(operationName)
       let data: Record<string, unknown>
       switch (operationName) {
@@ -107,6 +110,7 @@ for (const sudo of [false, true]) {
     const adminLink = page
       .getByRole('navigation', { name: 'Основная навигация' })
       .getByRole('link', { name: 'Админка', exact: true })
+
     await expect(adminLink).toBeVisible()
     await adminLink.click()
     await page.getByRole('link', { name: /Сообщения чата/ }).click()

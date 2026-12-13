@@ -22,6 +22,7 @@ builder.mutationField('createTimer', (t) =>
         const running = trx<TimerRecord>('Timer')
           .where({ createdById: user.id })
           .whereNull('stoppedAt')
+
         if (await running.clone().where({ taskId: data.taskId }).first()) {
           throw new GraphQLError('Таймер уже запущен на этой задаче')
         }

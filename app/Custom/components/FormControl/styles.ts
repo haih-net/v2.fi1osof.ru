@@ -30,7 +30,7 @@ export const FormControlStyled = styled.div`
     pointer-events: none;
   }
   &[data-error='true'] {
-    ${TextFieldStyled} {
+    ${TextFieldStyled} input {
       border-color: #b7410e;
     }
     ${FormControlHelperText} {

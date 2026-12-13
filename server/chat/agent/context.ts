@@ -4,9 +4,12 @@ import { buildSystemMessage } from '../systemMessage'
 import { ToolRegistry } from '../tools/registry'
 
 export interface AgentStorage {
-  verify: (authorization: string | undefined) => Promise<string | null>
-  read: (chatId: string) => Promise<Message[]>
-  append: (chatId: string, message: StoredMessage) => Promise<void>
+  resolveDialogue: (
+    token: string | undefined,
+    userId?: string,
+  ) => Promise<string | null>
+  read: (chatDialogueId: string) => Promise<Message[]>
+  append: (chatDialogueId: string, message: StoredMessage) => Promise<void>
 }
 
 export interface AgentConfig {
@@ -21,7 +24,8 @@ export interface AgentConfig {
 
 export interface AgentContext<S extends AgentStorage = AgentStorage> {
   storage: S
-  chatId: string
+  chatDialogueId: string
+  userId?: string
   authorization?: string
   endpoint?: string
   pageUrl?: string
@@ -34,7 +38,7 @@ export interface AgentContext<S extends AgentStorage = AgentStorage> {
 
 export type AgentRunContext<S extends AgentStorage = AgentStorage> = Omit<
   AgentContext<S>,
-  'chatId'
+  'chatDialogueId'
 >
 
 export type AgentContextInput<S extends AgentStorage = AgentStorage> = Pick<
@@ -42,7 +46,7 @@ export type AgentContextInput<S extends AgentStorage = AgentStorage> = Pick<
   'storage' | 'endpoint'
 > &
   Partial<
-    Omit<AgentContext<S>, 'storage' | 'chatId' | 'endpoint' | 'config'>
+    Omit<AgentContext<S>, 'storage' | 'chatDialogueId' | 'endpoint' | 'config'>
   > & {
     config?: Partial<AgentConfig>
   }
@@ -52,7 +56,7 @@ export function createAgentContext<S extends AgentStorage>(
 ): AgentRunContext<S> {
   const config: AgentConfig = {
     apiKey: process.env.CHAT_API_KEY,
-    model: process.env.CHAT_MODEL,
+    model: process.env.CHAT_MODEL || 'google/gemini-3.1-flash-lite-preview',
     systemMessage: buildSystemMessage(),
     timeoutMs: 120000,
     toolExplanations:
@@ -62,6 +66,7 @@ export function createAgentContext<S extends AgentStorage>(
     searchTool: process.env.CHAT_WEB_SEARCH_TOOL || 'openrouter:web_search',
     ...input.config,
   }
+
   const baseUrl = process.env.CHAT_API_BASE_URL
   return {
     ...input,

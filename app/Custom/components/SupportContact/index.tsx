@@ -1,4 +1,4 @@
-import { useAppContext } from 'app/Custom/hooks/useAppContext'
+import { useAppContext } from 'app/Custom/components/AppContext'
 import { useCallback } from 'react'
 
 export const SupportContact: React.FC = () => {

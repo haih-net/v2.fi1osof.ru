@@ -70,6 +70,7 @@ describe('Concept visibility during migration', () => {
       req: {} as Request,
       currentUser: null,
     }
+
     try {
       const result = await graphql({ schema, source, contextValue: context })
       expect(result.errors).toBeUndefined()

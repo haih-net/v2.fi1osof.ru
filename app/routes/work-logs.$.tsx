@@ -5,5 +5,6 @@ export function loader({ request, params }: LoaderFunctionArgs): Response {
   const path = suffix
     ? `/worklogs/${suffix.split('/').map(encodeURIComponent).join('/')}`
     : '/worklogs'
+
   return redirect(path + new URL(request.url).search, 301)
 }

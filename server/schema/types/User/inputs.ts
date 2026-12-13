@@ -7,9 +7,11 @@ export const UserStatusEnum = builder.enumType('UserStatusEnum', {
 const QueryModeEnum = builder.enumType('QueryModeEnum', {
   values: ['default', 'insensitive'] as const,
 })
+
 const NestedStringNullableFilter = builder.inputRef<StringFilter>(
   'NestedStringNullableFilter',
 )
+
 const stringFields = (
   t: Parameters<Parameters<typeof builder.inputType>[1]['fields']>[0],
 ) => ({
@@ -26,6 +28,7 @@ const stringFields = (
   mode: t.field({ type: QueryModeEnum }),
   not: t.field({ type: NestedStringNullableFilter }),
 })
+
 NestedStringNullableFilter.implement({ fields: stringFields })
 const StringNullableFilter = builder
   .inputRef<StringFilter>('StringNullableFilter')
@@ -73,15 +76,20 @@ const profileFields = (t: InputBuilder) => ({
   intro: t.string(),
   isAiAgent: t.boolean(),
 })
+
 const managedFields = (t: InputBuilder) => ({
   ...profileFields(t),
   status: t.field({ type: UserStatusEnum }),
   sudo: t.boolean(),
 })
+
 export const CurrentUserUpdateInput = builder.inputType(
   'CurrentUserUpdateInput',
   {
-    fields: profileFields,
+    fields: (t) => ({
+      ...profileFields(t),
+      email: t.string(),
+    }),
   },
 )
 export const UserUpdateDataInput = builder.inputType('UserUpdateDataInput', {
@@ -105,3 +113,13 @@ export const UserSignupDataInput = builder.inputType('UserSignupDataInput', {
     isAiAgent: t.boolean(),
   }),
 })
+
+export const AccessTokenCreateDataInput = builder.inputType(
+  'AccessTokenCreateDataInput',
+  {
+    fields: (t) => ({
+      legacyChatToken: t.string(),
+      legacyCodexToken: t.string(),
+    }),
+  },
+)

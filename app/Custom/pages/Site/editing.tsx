@@ -18,7 +18,7 @@ import {
 } from '../../../gql/generated'
 import * as React from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useAppContext } from '../../hooks/useAppContext'
+import { useAppContext } from 'app/Custom/components/AppContext'
 import { useSiteMutation } from '../../hooks/useSiteMutation'
 import { TimerControl } from '../../components/TimerControl'
 import { legacyReadOnly, type Entry } from './data'
@@ -30,6 +30,7 @@ const MarkdownEditor = React.lazy(async () => {
   const module = await import('../../components/Markdown/Editor')
   return { default: module.MarkdownEditor }
 })
+
 export const EditorField: React.FC<{
   label: string
   value: string
@@ -62,6 +63,7 @@ export const TaskForm: React.FC<{
   const [project, setProject] = React.useState(
     task?.Project?.id || projectId || '',
   )
+
   const [description, setDescription] = React.useState(task?.description || '')
   const [content, setContent] = React.useState(task?.content || '')
   const submit = React.useCallback(
@@ -80,6 +82,7 @@ export const TaskForm: React.FC<{
             CreateTaskDocument,
             { data },
           )
+
       if (id) {
         onCancel?.()
         await navigate(`/tasks/${id}`)
@@ -87,16 +90,19 @@ export const TaskForm: React.FC<{
     },
     [title, mutation, task, project, description, content, onCancel, navigate],
   )
+
   const changeProject = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) =>
       setProject(event.target.value),
     [],
   )
+
   const changeTitle = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) =>
       setTitle(event.target.value),
     [],
   )
+
   if (legacyReadOnly) {
     return <p>Этот раздел доступен только для чтения.</p>
   }
@@ -161,12 +167,14 @@ export const WorkLogForm: React.FC<{
             CreateTaskWorkLogMutation,
             CreateTaskWorkLogMutationVariables
           >(CreateTaskWorkLogDocument, { data: { taskId, content } })
+
       if (id) {
         onCancel()
       }
     },
     [content, mutation, workLog, taskId, onCancel],
   )
+
   if (legacyReadOnly) {
     return <p>Этот раздел доступен только для чтения.</p>
   }
@@ -204,11 +212,13 @@ export const TaskActions: React.FC<{ task: Entry; full?: boolean }> = ({
     () => setStatusEditing((value) => !value),
     [],
   )
+
   const changeStatus = React.useCallback(
     async (event: React.ChangeEvent<HTMLSelectElement>) => {
       const status = Object.values(TaskStatusEnum).find(
         (value) => value === event.target.value,
       )
+
       if (!status) {
         return
       }
@@ -226,6 +236,7 @@ export const TaskActions: React.FC<{ task: Entry; full?: boolean }> = ({
     },
     [mutation, task.id],
   )
+
   if (
     legacyReadOnly ||
     !user ||

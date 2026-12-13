@@ -41,6 +41,7 @@ builder.mutationField('updateProject', (t) =>
         .dbOld<ProjectRecord>('Project')
         .where({ id })
         .first()
+
       if (!project) {
         throw new GraphQLError('Project not found')
       }

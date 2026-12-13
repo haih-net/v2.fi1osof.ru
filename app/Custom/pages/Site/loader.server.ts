@@ -12,6 +12,7 @@ export function createPageLoader(
     const page = await getInitialProps(context, (client) =>
       loadPage(client, url, 'network-only'),
     )
+
     return data(page, { headers: { 'Cache-Control': 'no-store' } })
   }
 }

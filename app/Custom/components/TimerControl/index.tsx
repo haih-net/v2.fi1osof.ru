@@ -10,7 +10,7 @@ import {
   CreateTimerDocument,
   UpdateTimerDocument,
 } from '../../../gql/generated'
-import { useAppContext } from '../../hooks/useAppContext'
+import { useAppContext } from '../AppContext'
 import { useSiteMutation } from '../../hooks/useSiteMutation'
 
 export const TimerControl: FC<{
@@ -38,6 +38,7 @@ export const TimerControl: FC<{
       )
     }
   }, [run, timer, taskId, loading])
+
   if (
     legacyReadOnly ||
     !user ||

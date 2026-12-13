@@ -35,6 +35,7 @@ async function query(
       },
     },
   )
+
   if (result.body.kind !== 'single') {
     throw new Error('Expected a single response')
   }
@@ -97,6 +98,7 @@ afterAll(async () => {
 test('resolves public content by SiteRoute and falls back to source language', async () => {
   const source =
     'query($where:SiteObjectWhereUniqueInput!){concept(where:$where){id name content uri}}'
+
   const variables = { where: { uri: '/test-' + conceptId } }
   expect((await query(source, variables)).data?.concept).toMatchObject({
     id: conceptId,
@@ -123,6 +125,7 @@ test('project task filters and counts use the same data', async () => {
     'query($id:String!){tasks(where:{projectId:$id,incompletedOnly:true}){id title Project{id}} tasksCount(where:{projectId:$id,incompletedOnly:true})}',
     { id: projectId },
   )
+
   expect(response.errors).toBeUndefined()
   expect(response.data).toMatchObject({
     tasksCount: 1,
@@ -132,6 +135,7 @@ test('project task filters and counts use the same data', async () => {
     'query($id:String!){tasks(where:{projectId:$id,status:"DONE"}){id} tasksCount(where:{projectId:$id,status:"DONE"})}',
     { id: projectId },
   )
+
   expect(done.data).toMatchObject({ tasks: [], tasksCount: 0 })
 })
 test('task and worklog detail expose their related records', async () => {
@@ -139,6 +143,7 @@ test('task and worklog detail expose their related records', async () => {
     'query($id:String!){task(where:{id:$id}){id WorkLogs{id content Task{id} CreatedBy{id}}}}',
     { id: taskId },
   )
+
   expect(r.errors).toBeUndefined()
   expect(r.data?.task).toMatchObject({
     WorkLogs: [
@@ -160,6 +165,7 @@ test('rejects invalid filters and pagination without interpolating user input', 
   const r = await query('query($id:String!){project(where:{id:$id}){id}}', {
     id: "' OR 1=1 --",
   })
+
   expect(r.errors).toBeUndefined()
   expect(r.data?.project).toBeNull()
 })

@@ -19,6 +19,7 @@ test('создание и редактирование задачи и ворк�
     content: null,
     image: null,
   }
+
   const task = {
     id: 'workflow-task',
     title: '',
@@ -32,6 +33,7 @@ test('создание и редактирование задачи и ворк�
     Assignee: user,
     WorkLogs: [] as Record<string, unknown>[],
   }
+
   let timer: Record<string, unknown> | null = null
   let log: Record<string, unknown> | null = null
   let failSave = true
@@ -40,6 +42,7 @@ test('создание и редактирование задачи и ворк�
       operationName: string
       variables: { data?: Record<string, unknown> }
     }
+
     let data: Record<string, unknown>
     switch (operationName) {
       case 'me':

@@ -19,12 +19,15 @@ const { query, database } = vi.hoisted(() => {
     whereNotNull: vi.fn().mockReturnThis(),
     orderBy: vi.fn(),
   }
+
   const database = Object.assign(
     vi.fn(() => query),
     { raw: vi.fn() },
   )
+
   return { query, database }
 })
+
 vi.mock('../database_old', () => ({ dbOld: database }))
 import { setupSitemap } from './index'
 
@@ -54,6 +57,7 @@ describe('Динамическая карта сайта', () => {
     const response = await fetch(`${origin}/sitemap.xml?check=1`, {
       headers: { 'X-Forwarded-Proto': 'https' },
     })
+
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('application/xml')
     const xml = await response.text()
@@ -75,7 +79,7 @@ describe('Динамическая карта сайта', () => {
   it('включает статические страницы, если записей нет', async () => {
     const xml = await (await fetch(`${origin}/sitemap/main.xml`)).text()
     expect(xml).toContain(`<loc>${site.origin}/</loc>`)
-    expect(xml.match(/<url>/g)).toHaveLength(6)
+    expect(xml.match(/<url>/g)).toHaveLength(18)
     expect(xml).not.toContain('<lastmod>')
     expect(xml).not.toContain('/signin')
   })

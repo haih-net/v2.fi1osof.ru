@@ -44,6 +44,7 @@ builder.mutationField('updateTaskWorkLog', (t) =>
         .dbOld<WorkLogRecord>('TaskWorkLog')
         .where(filter)
         .first()
+
       if (!log) {
         throw new GraphQLError('Ворклог не найден')
       }

@@ -1,9 +1,10 @@
+import { requireDialogue } from '../../chat/testing/requireDialogue'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import type { Request } from 'express'
 import type { Knex } from 'knex'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDatabase } from '../../database'
+import { createDatabase, migrateDatabase } from '../../database'
 import { createContext } from '../../context'
 import { chatStorage, ChatStorage } from '../../chat/storage'
 import { createToken } from '../types/User/helpers/auth'
@@ -20,16 +21,19 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
     let db: Knex
     let token: string
     let otherToken: string
-    let chatId: string
+    let chatDialogueId: string
+    let otherDialogueId: string
     let authToken: string | undefined
 
     beforeEach(async () => {
       vi.stubEnv('JWT_SECRET', 'chat-permissions-test-secret')
       db = createDatabase()
+      await migrateDatabase(db)
       const storage = new ChatStorage(db)
-      token = await storage.issue()
-      otherToken = await storage.issue()
-      chatId = token.split('.')[0]
+      token = await createToken(null, storage.database)
+      otherToken = await createToken(null, storage.database)
+      chatDialogueId = await requireDialogue(storage, token)
+      otherDialogueId = await requireDialogue(storage, otherToken)
       authToken = undefined
       if (kind !== 'guest') {
         const [user] = await db<UserRecord>('User')
@@ -39,9 +43,10 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
             sudo: kind === 'sudo',
           })
           .returning('*')
+
         authToken = await createToken(user, db)
       }
-      for (const id of [chatId, otherToken.split('.')[0]]) {
+      for (const id of [chatDialogueId, otherDialogueId]) {
         for (const role of [
           'user',
           'assistant',
@@ -56,8 +61,8 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
           })
         }
       }
-      vi.spyOn(chatStorage, 'verify').mockImplementation((header) =>
-        storage.verify(header),
+      vi.spyOn(chatStorage, 'hasAccess').mockImplementation((id, token) =>
+        storage.hasAccess(id, token),
       )
       vi.spyOn(chatStorage, 'read').mockImplementation((id) => storage.read(id))
       vi.spyOn(chatStorage, 'listDialogues').mockImplementation(() =>
@@ -84,12 +89,13 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
         {
           headers: {
             ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
-            ...(dialogToken ? { 'dialog-token': dialogToken } : {}),
+            ...(dialogToken ? { 'access-token': dialogToken } : {}),
           },
         } as Request,
         db,
         db,
       )
+
       if (bearer === authToken) {
         expect(contextValue.currentUser?.sudo ?? null).toBe(
           kind === 'guest' ? null : kind === 'sudo',
@@ -104,9 +110,10 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
     }
 
     const history =
-      'query($id:String!,$token:String){chatMessages(chatId:$id,token:$token){id role content}}'
+      'query($id:String!,$token:String){chatMessages(chatDialogueId:$id,token:$token){id role content}}'
+
     const single =
-      'query($id:String!,$token:String,$message:String!){chatMessage(chatId:$id,token:$token,messageId:$message){id role content}}'
+      'query($id:String!,$token:String,$message:String!){chatMessage(chatDialogueId:$id,token:$token,messageId:$message){id role content}}'
 
     it.each(['own', 'other', 'invalid', 'missing'] as const)(
       'checks %s token for history and individual messages',
@@ -117,13 +124,15 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
           invalid: `${token}bad`,
           missing: undefined,
         }[access]
+
         const allowed = kind === 'sudo' || access === 'own'
         for (const source of [history, single]) {
           const result = await execute(source, {
-            id: chatId,
+            id: chatDialogueId,
             token: supplied,
             message: 'user',
           })
+
           if (allowed) {
             expect(result.errors).toBeUndefined()
             if (source === history) {
@@ -134,14 +143,14 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
                 ).map((role) => ({
                   id: role,
                   role,
-                  content: `${chatId}:${role}`,
+                  content: `${chatDialogueId}:${role}`,
                 })),
               )
             } else {
               expect(result.data?.chatMessage).toEqual({
                 id: 'user',
                 role: 'user',
-                content: `${chatId}:user`,
+                content: `${chatDialogueId}:user`,
               })
             }
           } else {
@@ -154,7 +163,7 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
 
     it('restricts global indexes to sudo even with a dialogue token', async () => {
       for (const source of [
-        '{chatDialogues{chatId}}',
+        '{chatDialogues{id}}',
         '{chatMessageIndexes{id}}',
       ]) {
         const result = await execute(source)
@@ -177,11 +186,20 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
 
     it('keeps tool records private when fetched by message id', async () => {
       for (const message of ['tool_call', 'tool']) {
-        const result = await execute(single, { id: chatId, token, message })
+        const result = await execute(single, {
+          id: chatDialogueId,
+          token,
+          message,
+        })
+
         expect(result.errors).toBeUndefined()
         expect(result.data?.chatMessage).toEqual(
           kind === 'sudo'
-            ? { id: message, role: message, content: `${chatId}:${message}` }
+            ? {
+                id: message,
+                role: message,
+                content: `${chatDialogueId}:${message}`,
+              }
             : null,
         )
       }
@@ -190,42 +208,45 @@ describe.each(['guest', 'authenticated', 'sudo'] as const)(
     it('checks each aliased dialogue independently', async () => {
       const result = await execute(
         `query($id:String!,$other:String!,$token:String!){
-      own:chatMessage(chatId:$id,token:$token,messageId:"user"){content}
-      foreign:chatMessage(chatId:$other,token:$token,messageId:"user"){content}
-      invalid:chatMessage(chatId:$id,token:"invalid",messageId:"user"){content}
+      own:chatMessage(chatDialogueId:$id,token:$token,messageId:"user"){content}
+      foreign:chatMessage(chatDialogueId:$other,token:$token,messageId:"user"){content}
+      invalid:chatMessage(chatDialogueId:$id,token:"invalid",messageId:"user"){content}
     }`,
-        { id: chatId, other: otherToken.split('.')[0], token },
+        { id: chatDialogueId, other: otherDialogueId, token },
       )
-      expect(result.data?.own).toEqual({ content: `${chatId}:user` })
+
+      expect(result.data?.own).toEqual({ content: `${chatDialogueId}:user` })
       if (kind === 'sudo') {
         expect(result.errors).toBeUndefined()
         expect(result.data?.foreign).toEqual({
-          content: `${otherToken.split('.')[0]}:user`,
+          content: `${otherDialogueId}:user`,
         })
         expect(result.data?.invalid).toEqual(result.data?.own)
       } else {
         expect(result.errors).toHaveLength(2)
         expect(result.data?.foreign).toBeNull()
         expect(result.data?.invalid).toBeNull()
-        expect(chatStorage.read).toHaveBeenCalledExactlyOnceWith(chatId)
+        expect(chatStorage.read).toHaveBeenCalledExactlyOnceWith(chatDialogueId)
       }
     })
 
-    it('accepts a dialog-token header and rejects an explicit foreign token overriding it', async () => {
+    it('accepts a access-token header and rejects an explicit foreign token overriding it', async () => {
       for (const source of [history, single]) {
         const result = await execute(
           source,
-          { id: chatId, message: 'user' },
+          { id: chatDialogueId, message: 'user' },
           null,
           token,
         )
+
         expect(result.errors).toBeUndefined()
         const denied = await execute(
           source,
-          { id: chatId, message: 'user', token: otherToken },
+          { id: chatDialogueId, message: 'user', token: otherToken },
           null,
           token,
         )
+
         expect(denied.errors?.[0].message).toBe('Доступ запрещён')
       }
     })

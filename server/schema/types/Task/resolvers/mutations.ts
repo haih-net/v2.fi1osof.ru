@@ -24,6 +24,7 @@ builder.mutationField('createTask', (t) =>
           projectId: data.projectId || null,
         })
         .returning('*')
+
       return rows[0]
     },
   }),

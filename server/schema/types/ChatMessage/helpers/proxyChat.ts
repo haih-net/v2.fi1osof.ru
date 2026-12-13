@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql'
 import { errorReporter } from '../../../../errorLogging'
 import { readChatError } from '../../../../../app/Custom/components/Chat/lib/errors'
 import type { Request } from 'express'
@@ -46,7 +47,7 @@ export const proxyChat = async (
         'content-encoding': 'identity',
         'content-type': 'application/json',
         accept: 'text/event-stream',
-        'dialog-token': data.token,
+        'access-token': data.token,
         origin:
           req.get('origin') ||
           `${req.protocol}://${req.get('host') || 'unknown'}`,
@@ -62,8 +63,26 @@ export const proxyChat = async (
         { cause: error },
       )
     })
+
     if (!response.ok) {
-      throw new Error(await readChatError(response))
+      const error: unknown = await response
+        .clone()
+        .json()
+        .catch(() => null)
+
+      const message = await readChatError(response)
+      if (
+        response.status === 401 &&
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'INVALID_ACCESS_TOKEN'
+      ) {
+        throw new GraphQLError(message, {
+          extensions: { code: 'INVALID_ACCESS_TOKEN' },
+        })
+      }
+      throw new Error(message)
     }
     if (
       !response.body ||
@@ -78,6 +97,7 @@ export const proxyChat = async (
       content: '',
       usage: {},
     }
+
     for await (const content of readCompletionStream(
       response.body,
       (metadata) => {
@@ -100,6 +120,7 @@ export const proxyChat = async (
               ? details.cached_tokens
               : undefined,
         }
+
         for (const key of Object.keys(counts) as (keyof TokenUsage)[]) {
           const count = counts[key]
           if (

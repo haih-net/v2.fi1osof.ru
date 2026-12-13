@@ -1,4 +1,3 @@
-import type { Knex } from 'knex'
 import { errorReporter } from '../errorLogging'
 import type { UserRecord } from '../schema/types/User/interfaces'
 import {
@@ -8,7 +7,11 @@ import {
 import { chatStorage, type ChatStorage, type StoredMessage } from './storage'
 
 export interface ChatMessages {
-  receive(chatId: string, message: StoredMessage, origin: string): Promise<void>
+  receive(
+    chatDialogueId: string,
+    message: StoredMessage,
+    origin: string,
+  ): Promise<void>
 }
 
 function notificationInterval(): number | null {
@@ -35,21 +38,20 @@ function notificationInterval(): number | null {
 
 type createChatMessagesProps = {
   storage: ChatStorage | undefined
-  usersDatabase: Knex
   sendNotify: ((input: EmailInput) => Promise<void>) | undefined
 }
 
 export function createChatMessages({
   storage = chatStorage,
-  usersDatabase,
   sendNotify = sendEmail,
 }: createChatMessagesProps): ChatMessages {
   return {
-    async receive(chatId, message, origin): Promise<void> {
+    async receive(chatDialogueId, message, origin): Promise<void> {
       const { channel, previous } = await storage.appendUserMessage(
-        chatId,
+        chatDialogueId,
         message,
       )
+
       if (channel !== 'chat') {
         return
       }
@@ -66,7 +68,8 @@ export function createChatMessages({
         return
       }
       try {
-        const admins = await usersDatabase<UserRecord>('User')
+        const admins = await storage
+          .database<UserRecord>('User')
           .select('email')
           .where({ sudo: true })
           .whereNotNull('email')
@@ -89,8 +92,8 @@ export function createChatMessages({
                     : 'New chat conversation',
                   text: [
                     `Site: ${origin}`,
-                    `Dialogue: ${chatId}`,
-                    `Open dialogue: ${origin.replace(/\/$/, '')}/admin-panel/chat/dialogues/${chatId}`,
+                    `Dialogue: ${chatDialogueId}`,
+                    `Open dialogue: ${origin.replace(/\/$/, '')}/admin-panel/chat/dialogues/${chatDialogueId}`,
                     ...(message.pageUrl ? [`Page: ${message.pageUrl}`] : []),
                     '',
                     message.content,
@@ -101,7 +104,7 @@ export function createChatMessages({
               .catch((error: unknown) => {
                 errorReporter.error(
                   'Chat notification delivery failed',
-                  { chatId, messageId: message.id, to },
+                  { chatDialogueId, messageId: message.id, to },
                   error,
                 )
               })
@@ -110,7 +113,7 @@ export function createChatMessages({
       } catch (error) {
         errorReporter.error(
           'Chat notification recipients lookup failed',
-          { chatId, messageId: message.id },
+          { chatDialogueId, messageId: message.id },
           error,
         )
       }

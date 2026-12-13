@@ -1,6 +1,6 @@
 import { UserStatusStyled, UserStatusActionsStyled } from './styles'
 import { useCallback } from 'react'
-import { useAppContext } from 'app/Custom/hooks/useAppContext'
+import { useAppContext } from 'app/Custom/components/AppContext'
 import {
   UserFragment,
   UserStatusEnum,
@@ -54,6 +54,7 @@ export const StatusToggler: React.FC<StatusTogglerProps> = ({ user }) => {
       : status === UserStatusEnum.NEWBIE
         ? 'Новый'
         : 'Активен'
+
   return (
     <UserStatusActionsStyled>
       <UserStatusStyled data-status={status}>{label}</UserStatusStyled>

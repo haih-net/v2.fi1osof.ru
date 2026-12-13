@@ -18,7 +18,7 @@ import {
   UserStatusEnum,
 } from 'app/gql/generated'
 import { useSnackbar } from 'app/Custom/hooks/useSnackbar'
-import { useAppContext } from 'app/Custom/hooks/useAppContext'
+import { useAppContext } from 'app/Custom/components/AppContext'
 import { TextField } from 'app/Custom/components/controls/TextField'
 import { Checkbox } from 'app/Custom/components/controls/Checkbox'
 import { FormControl } from 'app/Custom/components/FormControl'
@@ -36,6 +36,7 @@ const MarkdownEditor = React.lazy(async () => {
   const module = await import('app/Custom/components/Markdown/Editor')
   return { default: module.MarkdownEditor }
 })
+
 type FormData = CreateProjectMutationVariables['data']
 
 interface ProjectEditFormProps {
@@ -76,8 +77,10 @@ export const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
   const fieldId = React.useId()
   const [createProjectMutation, { loading: loadingCreateProject }] =
     useCreateProjectMutation()
+
   const [updateProjectMutation, { loading: loadingUpdateProject }] =
     useUpdateProjectMutation()
+
   const loading = loadingCreateProject || loadingUpdateProject
   const isActive = currentUser?.status === UserStatusEnum.ACTIVE
   const form = useForm<FormData>({
@@ -87,6 +90,7 @@ export const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
     reValidateMode: 'onChange',
     mode: 'all',
   })
+
   const onSubmit = useCallback(
     async (event: React.SubmitEvent<HTMLFormElement>): Promise<void> => {
       event.preventDefault()
@@ -105,6 +109,7 @@ export const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
               variables: { where: { id: project.id }, data },
             })
           : await createProjectMutation({ variables: { data } })
+
         const savedProject = result.data?.response
         if (!savedProject) {
           addMessage?.('Error', { variant: 'error' })
@@ -140,6 +145,7 @@ export const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
       locale,
     ],
   )
+
   const onChangeImage = useCallback<NonNullable<FileUploaderProps['onChange']>>(
     (file) => {
       form.setValue('image', file?.path || '', {
@@ -149,6 +155,7 @@ export const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
     },
     [form],
   )
+
   const fieldRenderer = useCallback<
     ControllerProps<
       FormData,
@@ -221,6 +228,7 @@ export const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
     },
     [fieldId, mounted, onChangeImage, loading],
   )
+
   const commercialRenderer = useCallback<
     ControllerProps<FormData, 'commercial'>['render']
   >(
@@ -243,6 +251,7 @@ export const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
     ),
     [fieldId],
   )
+
   if (legacyReadOnly) {
     return <p>Этот раздел доступен только для чтения.</p>
   }

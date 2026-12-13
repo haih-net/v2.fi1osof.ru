@@ -1,3 +1,4 @@
+import { useCreateAccessTokenMutation } from 'app/gql/generated'
 import React, {
   createContext,
   useContext,
@@ -9,11 +10,13 @@ import React, {
 } from 'react'
 import { ChatMessage, CHAT_SESSION_STORAGE_KEY } from '../interfaces'
 import { useSnackbar } from 'app/Custom/hooks/useSnackbar'
+import type { CodexStreamEvent } from '../../lib/codexEvents'
 import { sendMessageStream } from '../../lib/streamClient'
 import { recordStatistics } from 'app/components/Statistics'
 import { useLocation } from 'react-router'
 
 export type ChatContextValue = {
+  technicalEvents: CodexStreamEvent[]
   messages: ChatMessage[]
   isLoading: boolean
   showTypingIndicator: boolean
@@ -58,9 +61,11 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
   placeholder = 'Напишите сообщение...',
   stream = true,
 }) => {
+  const [createAccessToken] = useCreateAccessTokenMutation()
   const snackbar = useSnackbar()
   const [isOpen, setIsOpen] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
+  const [technicalEvents, setTechnicalEvents] = useState<CodexStreamEvent[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [showTypingIndicator, setShowTypingIndicator] = useState(false)
@@ -91,6 +96,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
     sessionIdRef.current = newId
     return newId
   }, [])
+
   const streamingMessageIdRef = useRef<string | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -162,6 +168,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
         message: messageText,
         messageLength: messageText.length,
       }
+
       let sessionId: string | undefined
       let responseText = ''
       let responseLength = 0
@@ -190,6 +197,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
             isUser: false,
             failed: true,
           }
+
           setMessages((prev) =>
             failedMessageId
               ? prev.map((msg) =>
@@ -212,6 +220,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
           isUser: true,
         },
       ])
+      setTechnicalEvents([])
       setIsLoading(true)
       const controller = new AbortController()
       abortControllerRef.current = controller
@@ -226,6 +235,11 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
           messageText,
           sessionId,
           {
+            onEvent: (event) => {
+              if (!finished && !controller.signal.aborted) {
+                setTechnicalEvents((previous) => [...previous, event])
+              }
+            },
             onChunk: (chunk) => {
               if (finished || controller.signal.aborted) {
                 return
@@ -275,6 +289,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
             },
             onError: handleError,
           },
+          createAccessToken,
           controller.signal,
           stream,
         )
@@ -283,6 +298,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
       }
     },
     [
+      createAccessToken,
       snackbar,
       stream,
       getSessionId,
@@ -311,6 +327,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
   const value = useMemo<ChatContextValue>(
     () => ({
       messages,
+      technicalEvents,
       isLoading,
       showTypingIndicator,
       isOpen,
@@ -330,6 +347,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
     }),
     [
       messages,
+      technicalEvents,
       isLoading,
       showTypingIndicator,
       isOpen,

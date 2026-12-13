@@ -19,10 +19,12 @@ services:
       context: ../
       args:
         VITE_CLIENT_CERT_LOGIN: ${VITE_CLIENT_CERT_LOGIN:-false}
+        VITE_CHAT_AGENT: ${VITE_CHAT_AGENT:-legacy}
     env_file:
       - .env
     init: true
     volumes:
+      - ${CODEX_HOME_PATH:-./codex/home/default}:/codex/home
       - ../shared:/app/shared
       - ../uploads:/app/uploads
       - ../storage:/app/storage
@@ -42,8 +44,29 @@ services:
       monitoring.site: haih.site
     environment:
       DATABASE_FILENAME: ${DATABASE_FILENAME:-/app/server/database/data/database.sqlite}
+      CODEX_SERVER_URL: ws://${COMPOSE_PROJECT_NAME}-codex-1:4500
+      CODEX_TRANSPORT_TOKEN_FILE: /codex/home/transport-token
+      CODEX_SESSION_DIRECTORY: /codex/home/website-sessions
+      VITE_CHAT_AGENT: ${VITE_CHAT_AGENT:-legacy}
       METRICS_HOST: 0.0.0.0
       METRICS_PORT: '9464'
+  codex:
+    image: ${CODEX_IMAGE:-local/codex:npm-0.177.4-r1}
+    pull_policy: never
+    build:
+      context: ./codex
+      args:
+        CODEX_INSTALL_MODE: ${CODEX_INSTALL_MODE:-npm}
+        CODEX_NPM_VERSION: ${CODEX_NPM_VERSION:-0.177.4}
+        CODEX_REVISION: ${CODEX_REVISION:-727283cea5ba30e8cf8bbac6b68a03a4d91cf1b7}
+    init: true
+    restart: unless-stopped
+    volumes:
+      - ${CODEX_HOME_PATH:-./codex/home/default}:/codex/home
+    environment:
+      CHAT_API_KEY: ${CHAT_API_KEY:-}
+    expose:
+      - '4500'
   traefik:
     image: traefik:v3.6.1
     environment:
@@ -167,7 +190,7 @@ services:
       - prometheus
       - loki
   mailserver:
-    image: ghcr.io/docker-mailserver/docker-mailserver:latest
+    image: ${MAIL_IMAGE:-ghcr.io/docker-mailserver/docker-mailserver:latest}
     hostname: ${MAIL_HOSTNAME:-mail.localhost}
     domainname: ${MAIL_DOMAIN:-localhost}
     volumes:
@@ -185,6 +208,8 @@ services:
       - ENABLE_IMAP=${MAIL_ENABLE_IMAP:-1}
       - SMTP_ONLY=${MAIL_SMTP_ONLY:-0}
       - SSL_TYPE=${MAIL_SSL_TYPE:-}
+      - SSL_CERT_PATH=${MAIL_SSL_CERT_PATH:-}
+      - SSL_KEY_PATH=${MAIL_SSL_KEY_PATH:-}
       - PERMIT_DOCKER=${MAIL_PERMIT_DOCKER:-connected-networks}
       - POSTFIX_INET_PROTOCOLS=ipv4
       - DEFAULT_RELAY_HOST=${MAIL_RELAY_HOST:-}

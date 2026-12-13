@@ -53,6 +53,7 @@ const Signin: React.FC<{ locale: Locale }> = ({ locale }) => {
             data: { password: String(form.get('password') || '') },
           },
         })
+
         const auth = r.data?.response
         if (!auth?.success || !auth.token) {
           setError(auth?.message || 'Sign in failed')
@@ -67,6 +68,7 @@ const Signin: React.FC<{ locale: Locale }> = ({ locale }) => {
     },
     [signin, client, navigate, locale],
   )
+
   return (
     <form className="signin article" onSubmit={submit}>
       <h1 tabIndex={-1}>{t.signin}</h1>
@@ -94,6 +96,7 @@ const Signin: React.FC<{ locale: Locale }> = ({ locale }) => {
     </form>
   )
 }
+
 const Metadata: React.FC<{ item: Entry; locale: Locale }> = ({
   item,
   locale,
@@ -127,6 +130,7 @@ const Metadata: React.FC<{ item: Entry; locale: Locale }> = ({
     )}
   </div>
 )
+
 const EntryCard: React.FC<{ item: Entry; section: string; locale: Locale }> = ({
   item,
   section,
@@ -206,6 +210,7 @@ const EntryCard: React.FC<{ item: Entry; section: string; locale: Locale }> = ({
     </article>
   )
 }
+
 export const SitePage: React.FC = () => {
   const page = useLoaderData<PageData>()
   const { locale, section, item, items } = page
@@ -225,6 +230,7 @@ export const SitePage: React.FC = () => {
     section === 'timers'
       ? items.length === page.pageSize
       : page.page * page.pageSize < page.count
+
   const about = aboutLexicon[locale]
   const projects = projectsViewLexicon[locale]
   return (

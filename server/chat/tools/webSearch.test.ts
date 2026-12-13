@@ -16,14 +16,16 @@ const prepare = (extra: Record<string, unknown> = {}) =>
       }),
     },
   })
+
 const signal = new AbortController().signal
 const context = () =>
   createAgentContext({
     storage: new MemoryStorage(),
-    chatId: 'search',
+    chatDialogueId: 'search',
     endpoint: 'http://unused.invalid/api',
     signal,
   })
+
 beforeEach(() => {
   vi.stubEnv('CHAT_API_BASE_URL', 'https://provider.example/v1')
   vi.stubEnv('CHAT_MODEL', 'chat-model')
@@ -43,6 +45,7 @@ it('uses the shared provider and configured search model and preserves citations
       url_citation: { url: 'https://example.org/reviews', title: 'Reviews' },
     },
   ]
+
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
     Response.json(
       {
@@ -58,11 +61,13 @@ it('uses the shared provider and configured search model and preserves citations
       { headers: { 'x-request-id': 'search-request' } },
     ),
   )
+
   const output = JSON.parse(
     await prepare({ max_uses: 2, allowed_domains: ['example.org'] }).execute(
       context(),
     ),
   )
+
   expect(output).toMatchObject({
     content: 'Summary',
     annotations,
@@ -140,6 +145,7 @@ it('uses the chat model when no separate search model is configured', async () =
     .mockResolvedValue(
       Response.json({ choices: [{ message: { content: 'Answer' } }] }),
     )
+
   await prepare().execute(context())
   expect(JSON.parse(spy.mock.calls[0][1]?.body as string).model).toBe(
     'chat-model',
@@ -148,10 +154,11 @@ it('uses the chat model when no separate search model is configured', async () =
 
 it('rejects a missing model before sending credentials', async () => {
   vi.stubEnv('CHAT_API_KEY', 'test-key')
-  vi.stubEnv('CHAT_WEB_SEARCH_MODEL', '')
-  vi.stubEnv('CHAT_MODEL', '')
+  const ctx = context()
+  ctx.config.model = ''
+  ctx.config.searchModel = ''
   const spy = vi.spyOn(globalThis, 'fetch')
-  await expect(prepare().execute(context())).rejects.toThrow('CHAT_MODEL')
+  await expect(prepare().execute(ctx)).rejects.toThrow('CHAT_MODEL')
   expect(spy).not.toHaveBeenCalled()
 })
 
@@ -174,6 +181,7 @@ it.each([
       .mockResolvedValue(
         Response.json({ choices: [{ message: { content: 'Answer' } }] }),
       )
+
     await prepare({ max_uses: 1, allowed_domains: ['example.org'] }).execute(
       context(),
     )

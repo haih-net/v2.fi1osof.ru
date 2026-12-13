@@ -1,3 +1,4 @@
+import { lockDatabaseWrite } from '../../database/lock'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -13,6 +14,7 @@ import {
 const base = '/api/client-certificate'
 const denied =
   'Вход по сертификату запрещён. Проверьте, что ваш ключ разрешён на сайте.'
+
 const hash = (value: string) => createHash('sha256').update(value).digest()
 
 async function verifiedKey(
@@ -28,6 +30,7 @@ async function verifiedKey(
     const secret = (
       await readFile(resolve(directory, 'proxy-secret'), 'utf8')
     ).trim()
+
     if (secret.length < 64 || !timingSafeEqual(hash(supplied), hash(secret))) {
       return null
     }
@@ -35,6 +38,7 @@ async function verifiedKey(
     const fingerprint = certificateFingerprint(
       `-----BEGIN CERTIFICATE-----\n${leaf}\n-----END CERTIFICATE-----`,
     )
+
     return (await allowedKey(
       fingerprint,
       resolve(directory, 'authorized-keys.pem'),
@@ -88,9 +92,7 @@ export function setupClientCertificate(
     }
     const result = await db.transaction(async (trx) => {
       // Получаем блокировку записи до чтения владельца и проверки наличия sudo.
-      await trx.raw(
-        'UPDATE "ClientCertificateAccount" SET fingerprint = fingerprint WHERE 0',
-      )
+      await lockDatabaseWrite(trx, 'administrator')
       return completeCertificateAttempt(
         fingerprint,
         trx,
@@ -98,6 +100,7 @@ export function setupClientCertificate(
         req.body?.force === true,
       )
     })
+
     switch (result.kind) {
       case 'denied':
         res.status(403).json({ message: denied })

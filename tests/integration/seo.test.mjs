@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { setTimeout } from 'node:timers'
+import { site } from '../../app/components/seo/site.ts'
 
 let server
 let origin
@@ -112,3 +113,30 @@ test('unknown records and assets return 404 without canonical', async () => {
     assert.ok(!head.includes('rel="canonical"'))
   }
 })
+
+test.each([
+  '/calls',
+  '/calls/devices',
+  '/calls/test-room',
+  '/docs',
+  '/docs/video-calls',
+])(
+  'страница %s запрещает индексацию и не показывает закрытые пункты меню гостю',
+  async (path) => {
+    const { createRequestHandler } = await import('react-router')
+    const build = await import('../../build/server/index.js')
+    const response = await createRequestHandler(
+      build,
+      'production',
+    )(new globalThis.Request(new URL(path, site.origin)))
+    assert.equal(response.status, 200)
+    const html = await response.text()
+    const head = headOf(html)
+    const robots = [...head.matchAll(/<meta name="robots" content="([^"]*)"/g)]
+    assert.equal(robots.length, 1)
+    assert.ok(robots[0][1].split(/,\s*/).includes('noindex'))
+    assert.ok(!robots[0][1].split(/,\s*/).includes('index'))
+    const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)[1]
+    assert.ok(!/href="\/(calls|docs)(?:[/?#"])/.test(header))
+  },
+)

@@ -14,16 +14,22 @@ let taskId: string
 let secondTaskId: string
 const createTask =
   'mutation($data:TaskCreateInput!){response:createTask(data:$data){id title status CreatedBy{id} Assignee{id} Project{id}}}'
+
 const updateTask =
   'mutation($id:String!,$data:TaskUpdateInput!){response:updateTask(where:{id:$id},data:$data){id title status Project{id}}}'
+
 const createLog =
   'mutation($data:TaskWorkLogCreateInput!){response:createTaskWorkLog(data:$data){id content CreatedBy{id}}}'
+
 const updateLog =
   'mutation($id:String!,$data:TaskWorkLogUpdateInput!){response:updateTaskWorkLog(where:{id:$id},data:$data){id content}}'
+
 const startTimer =
   'mutation($id:String!){response:createTimer(data:{taskId:$id}){id startedAt stoppedAt createdById}}'
+
 const stopTimer =
   'mutation($id:String!,$stop:DateTime!){response:updateTimer(where:{id:$id},data:{stoppedAt:$stop}){id stoppedAt}}'
+
 async function run(
   source: string,
   variables: Record<string, unknown>,
@@ -86,6 +92,7 @@ test('создаёт задачу с автором и исполнителем,
       parentId: taskId,
     },
   })
+
   expect(created.errors).toBeUndefined()
   const task = created.data?.response as { id: string }
   expect(task).toMatchObject({
@@ -104,6 +111,7 @@ test('создаёт задачу с автором и исполнителем,
       content: 'Новый контент',
     },
   })
+
   expect(updated.errors).toBeUndefined()
   expect(updated.data?.response).toMatchObject({
     title: 'Обновлено',
@@ -149,6 +157,7 @@ test('ворклог можно добавить к чужой задаче, р�
     { data: { taskId, content: 'Работа выполнена' } },
     other,
   )
+
   expect(created.errors).toBeUndefined()
   const log = created.data?.response as { id: string }
   expect(log).toMatchObject({ CreatedBy: { id: other.id } })
@@ -163,6 +172,7 @@ test('ворклог можно добавить к чужой задаче, р�
     { id: log.id, data: { content: 'Уточнение' } },
     other,
   )
+
   expect(updated.errors).toBeUndefined()
   expect(updated.data?.response).toMatchObject({ content: 'Уточнение' })
 })
@@ -197,6 +207,7 @@ test('повторный запуск отклоняется, переход к 
   const running = await trx('Timer')
     .whereIn('createdById', [owner.id, other.id])
     .whereNull('stoppedAt')
+
   expect(running).toHaveLength(2)
   expect(running).toEqual(
     expect.arrayContaining([

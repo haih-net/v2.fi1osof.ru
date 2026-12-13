@@ -264,6 +264,7 @@ export async function loadPage(
         : section === 'projects'
           ? 200
           : 20
+
   const result: PageData = {
     locale,
     path,
@@ -275,6 +276,7 @@ export async function loadPage(
     title: labels[locale][section] || 'Fi1osof',
     description: '',
   }
+
   if (locale === 'ru') {
     const sections: Record<string, { title: string; description: string }> = {
       '/projects': {
@@ -303,6 +305,7 @@ export async function loadPage(
           'Участники проектов на сайте Николая Ланца: профили, информация о разработчиках и их работе.',
       },
     }
+
     const sectionMeta = sections[path]
     if (sectionMeta) {
       Object.assign(result, sectionMeta)
@@ -322,6 +325,7 @@ export async function loadPage(
       fetchPolicy,
       context: { headers: { 'x-locale': locale } },
     })
+
   const pagination = { skip: (page - 1) * pageSize, take: pageSize }
   let data: QueryData | undefined
   let detail = false
@@ -334,6 +338,7 @@ export async function loadPage(
         take: 200,
       })
     ).data
+
     data = { items: response?.projects?.map(projectEntry) }
   } else if (path === '/projects/create') {
     result.title = 'Create project'
@@ -345,6 +350,7 @@ export async function loadPage(
         { projectId: id },
       )
     ).data
+
     data = {
       item: response?.project ? projectEntry(response.project) : null,
       items: response?.tasks?.map(taskEntry),
@@ -367,6 +373,7 @@ export async function loadPage(
         },
       )
     ).data
+
     data = {
       items: response?.tasks?.map(taskEntry),
       count: response?.tasksCount,
@@ -380,6 +387,7 @@ export async function loadPage(
         where: { id },
       })
     ).data?.response
+
     data = {
       item: response
         ? {
@@ -395,6 +403,7 @@ export async function loadPage(
         TaskWorkLogsWithCountQueryVariables
       >(TaskWorkLogsWithCountDocument, pagination)
     ).data
+
     data = {
       items: response?.taskWorkLogs?.map(workLogEntry),
       count: response?.taskWorkLogCount,
@@ -407,6 +416,7 @@ export async function loadPage(
         { where: { id } },
       )
     ).data?.response
+
     data = { item: response ? workLogEntry(response) : null }
   } else if (path === '/concepts') {
     const response = (
@@ -415,6 +425,7 @@ export async function loadPage(
         { ...pagination, detailedInfo: true },
       )
     ).data
+
     data = {
       items: response?.concepts.map(conceptEntry),
       count: response?.kBConceptsCount,
@@ -423,6 +434,7 @@ export async function loadPage(
     const response = (
       await query<TimersQuery, TimersQueryVariables>(TimersDocument, pagination)
     ).data
+
     data = { items: response?.timers }
   } else if (path === '/users') {
     const response = (
@@ -431,6 +443,7 @@ export async function loadPage(
         { skip: pagination.skip, first: pagination.take },
       )
     ).data
+
     data = {
       items: response?.users?.map(userEntry),
       count: response?.usersCount,
@@ -442,6 +455,7 @@ export async function loadPage(
         where: { id },
       })
     ).data?.object
+
     data = { item: response ? userEntry(response) : null }
   } else if (path !== '/about' && path !== '/signin') {
     result.section = 'concept'
@@ -451,6 +465,7 @@ export async function loadPage(
         where: { uri: path },
       })
     ).data?.concept
+
     data = { item: response ? conceptEntry(response) : null }
   }
   if (detail && !data?.item) {
@@ -474,6 +489,7 @@ export async function loadPage(
               timeZone: 'Europe/Moscow',
             }).format(new Date(result.item.createdAt))
           : result.item.id
+
         result.title = `${result.item.Task?.title || labels[locale].worklogs} — ${recordedAt}`
         result.description = `${labels[locale].worklogs}: ${result.title}. ${labels[locale].name}.`
       }
@@ -483,6 +499,7 @@ export async function loadPage(
     TimersDocument,
     { activeOnly: true, take: 1 },
   )
+
   result.activeTimer = active.data?.timers?.[0] || null
   return result
 }

@@ -7,6 +7,7 @@ import './types/Timer'
 import './types/PageError'
 
 import './types/User'
+import './types/CallRoom'
 import './types/EthAccount'
 import './types/KBConcept'
 import './types/files'

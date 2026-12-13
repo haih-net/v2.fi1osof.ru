@@ -2,7 +2,7 @@ import { skipToken, useQuery } from '@apollo/client/react'
 import * as React from 'react'
 import { Link } from 'react-router'
 import { ProjectDocument } from '../../../gql/generated'
-import { useAppContext } from '../../hooks/useAppContext'
+import { useAppContext } from 'app/Custom/components/AppContext'
 import { ProjectEditForm } from './Project/View/Form'
 import {
   legacyReadOnly,
@@ -21,6 +21,7 @@ export const ProjectActions: React.FC<{ project: Entry; locale: Locale }> = ({
   const canEdit = Boolean(
     !legacyReadOnly && user && (user.sudo || project.CreatedBy?.id === user.id),
   )
+
   const { data, loading, error } = useQuery(
     ProjectDocument,
     !editing || !canEdit
@@ -31,6 +32,7 @@ export const ProjectActions: React.FC<{ project: Entry; locale: Locale }> = ({
           context: { headers: { 'x-locale': 'ru' } },
         },
   )
+
   const startEditing = React.useCallback(() => setEditing(true), [])
   const stopEditing = React.useCallback(() => setEditing(false), [])
   if (!canEdit) {

@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import type { Request } from 'express'
 import type { Knex } from 'knex'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createDatabase } from '../../../../database'
+import { createDatabase, migrateDatabase } from '../../../../database'
 import { schema } from '../../../index'
 import { authenticate, comparePassword } from '../helpers/auth'
 import { signup } from './signup'
@@ -11,10 +11,12 @@ import type { UserRecord } from '../interfaces'
 const { graphql } = createRequire(import.meta.url)(
   'graphql',
 ) as typeof import('graphql')
+
 let db: Knex
 const data = { username: 'registered', password: 'Example123' }
-beforeEach(() => {
+beforeEach(async () => {
   db = createDatabase()
+  await migrateDatabase(db)
   vi.stubEnv('JWT_SECRET', 'registration-test-secret')
   vi.stubEnv('NEXT_PUBLIC_SITE_SIGNUP_STRATEGY', 'ANY')
   vi.stubEnv('USER_DEFAULT_STATUS', 'active')
@@ -31,6 +33,7 @@ it('creates a password account and a usable session, rejects duplicate logins', 
     currentUser: null,
     req: {} as Request,
   }
+
   const result = await signup(data, ctx)
   const user = await authenticate(result.token, db)
   expect(user).toMatchObject({
@@ -48,6 +51,7 @@ it('requires a valid invitation when registration is restricted and records its 
   const [owner] = await db<UserRecord>('User')
     .insert({ id: 'owner' })
     .returning('*')
+
   vi.stubEnv('NEXT_PUBLIC_SITE_SIGNUP_STRATEGY', '')
   const ctx = {
     db,
@@ -56,12 +60,14 @@ it('requires a valid invitation when registration is restricted and records its 
     currentUser: null,
     req: {} as Request,
   }
+
   await expect(signup(data, ctx)).rejects.toThrow('приглашения')
   const invitation = await graphql({
     schema,
     source: 'mutation{createReferrerToken}',
     contextValue: { ...ctx, currentUser: owner },
   })
+
   expect(invitation.errors).toBeUndefined()
   await signup(
     { ...data, referrerToken: String(invitation.data?.createReferrerToken) },
@@ -79,6 +85,7 @@ it('rejects invalid registration data without writing records', async () => {
     currentUser: null,
     req: {} as Request,
   }
+
   await expect(signup({ ...data, password: 'weak' }, ctx)).rejects.toThrow(
     'Пароль',
   )

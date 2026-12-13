@@ -27,17 +27,20 @@ export const GoogleQuestionForm: React.FC = () => {
     defaultValues: { question: '' },
     resolver: yupResolver(schema, undefined, { mode: 'sync' }),
   })
+
   const onSubmit = ({ question }: FormData): void => {
     const params = new URLSearchParams({
       udm: '50',
       q: `Николай Ланец (Fi1osof). ${question}`,
     })
+
     window.open(
       `https://www.google.com/search?${params}`,
       '_blank',
       'noopener,noreferrer',
     )
   }
+
   const renderQuestion = useCallback<ControllerProps<FormData>['render']>(
     ({ field, fieldState: { error } }) => (
       <input

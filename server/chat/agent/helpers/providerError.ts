@@ -2,7 +2,7 @@ import { chatErrorMessage } from '../../../../app/Custom/components/Chat/lib/err
 import { logDevError } from '../../../errorLogging'
 
 interface ProviderDiagnostics {
-  chatId: string
+  chatDialogueId: string
   messageId: string
   model: string
   providerUrl: string
@@ -29,15 +29,16 @@ export async function readProviderError(
   ) {
     return
   }
-  const { chatId, messageId, model, providerUrl, providerRequestId } =
+  const { chatDialogueId, messageId, model, providerUrl, providerRequestId } =
     diagnostics
+
   const providerStatus = upstream.status
   let responseBody: string | undefined
   try {
     responseBody = await upstream.text()
   } catch (error) {
     logDevError('chat.provider_body', error, {
-      chatId,
+      chatDialogueId,
       messageId,
       providerStatus,
     })
@@ -51,7 +52,7 @@ export async function readProviderError(
           : 'Провайдер не вернул JSON-ответ',
       ),
       {
-        chatId,
+        chatDialogueId,
         messageId,
         model,
         providerUrl,
@@ -67,6 +68,7 @@ export async function readProviderError(
   let publicError = stream
     ? 'Провайдер не вернул потоковый ответ'
     : 'Провайдер не вернул JSON-ответ'
+
   if (responseBody) {
     try {
       publicError = chatErrorMessage(

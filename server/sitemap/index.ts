@@ -29,6 +29,7 @@ function escapeXml(value: string): string {
       '"': '&quot;',
       "'": '&apos;',
     }
+
     return entities[character]
   })
 }

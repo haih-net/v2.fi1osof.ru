@@ -16,6 +16,7 @@ export function tasks(ctx: Context, where?: TaskFilter | null) {
       DONE: 'Done',
       REJECTED: 'Rejected',
     }
+
     const status = statuses[where.status]
     if (!status) {
       throw new GraphQLError('Invalid status', {

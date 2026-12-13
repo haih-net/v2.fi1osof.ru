@@ -1,14 +1,17 @@
+import { createToken } from '../../server/schema/types/User/helpers/auth'
+import { requireDialogue } from '../../server/chat/testing/requireDialogue'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import express, { type Express } from 'express'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { schema } from '../../server/schema'
-import { db } from '../../server/database'
-import { dbOld } from 'server/database_old'
+import { getDatabase, migrateDatabase } from '../../server/database'
 import { setupChat } from '../../server/chat'
 import { chatStorage } from '../../server/chat/storage'
 import type { ChatResponse } from '../../server/schema/types/ChatMessage/helpers/proxyChat'
+
+const db = getDatabase()
 
 const { graphql, extendSchema, parse } = createRequire(import.meta.url)(
   'graphql',
@@ -19,6 +22,7 @@ const fixture = {
   id: randomUUID(),
   title: `Test item ${randomUUID()}`,
 }
+
 const lookups: string[] = []
 const testSchema = extendSchema(
   schema,
@@ -27,6 +31,7 @@ const testSchema = extendSchema(
   extend type Query { agentTestPage(uri: String!): AgentTestPage }
 `),
 )
+
 let server: Server | undefined
 let base: string
 const forwarded: Array<{ pageUrl?: string; marker?: string }> = []
@@ -38,6 +43,7 @@ beforeAll(async () => {
     }
   }
   expect(process.env.DATABASE_FILENAME).toBe(':memory:')
+  await migrateDatabase(db)
   const app: Express = express()
   app.use('/api/chat', (req, _res, next) => {
     forwarded.push({
@@ -46,7 +52,7 @@ beforeAll(async () => {
     })
     next()
   })
-  setupChat({ app, usersDatabase: dbOld, storage: undefined })
+  setupChat({ app, storage: undefined })
   app.post('/api', express.json(), async (req, res) => {
     const result = await graphql({
       schema: testSchema,
@@ -61,6 +67,7 @@ beforeAll(async () => {
         },
       },
     })
+
     res.json(result)
   })
   const httpServer = createServer(app)
@@ -105,11 +112,13 @@ async function send(
     }),
     signal: AbortSignal.timeout(130000),
   })
+
   expect(response.ok).toBe(true)
   const result = (await response.json()) as {
     errors?: unknown[]
     data?: { sendChatMessage: ChatResponse }
   }
+
   expect(result.errors).toBeUndefined()
   const answer = result.data?.sendChatMessage
   expect(answer?.success).toBe(true)
@@ -119,13 +128,14 @@ async function send(
   expect(forwarded).toContainEqual({ pageUrl, marker })
 
   // Verify persisted records before parsing, so malformed answers remain diagnosable.
-  const chatId = token.split('.')[0]
+  const chatDialogueId = await requireDialogue(chatStorage, token)
   expect(await chatStorage.listDialogues()).toContainEqual({
-    chatId,
+    id: chatDialogueId,
+    userId: null,
     channel: 'chat',
     createdAt: expect.any(String),
   })
-  const history = await chatStorage.read(chatId)
+  const history = await chatStorage.read(chatDialogueId)
   const question = [...history].reverse().find((entry) => entry.role === 'user')
   expect(question).toMatchObject({ content: message, pageUrl, success: true })
   expect(history.find((entry) => entry.id === answer.id)).toMatchObject({
@@ -139,21 +149,24 @@ async function send(
 }
 
 it('reads the current page from request headers', async () => {
-  const token = await chatStorage.issue()
+  const token = await createToken(null, chatStorage.database)
   const pageUrl = `https://example.test/catalog/${randomUUID()}?tab=details#description`
   const result = await send(
     token,
     'Return only a JSON object with one field pageUrl containing the exact current page URL from the message context. Use null if unavailable. Do not use tools or add explanations.',
     pageUrl,
   )
+
   expect(result).toEqual({ pageUrl })
   expect(
-    (await chatStorage.read(token.split('.')[0])).map(({ role }) => role),
+    (await chatStorage.read(await requireDialogue(chatStorage, token))).map(
+      ({ role }) => role,
+    ),
   ).toEqual(['user', 'assistant'])
 })
 
 it('updates the current page while retaining the previous page in dialogue history', async () => {
-  const token = await chatStorage.issue()
+  const token = await createToken(null, chatStorage.database)
   const previousPageUrl = `https://example.test/${randomUUID()}`
   const pageUrl = `https://example.test/${randomUUID()}`
   expect(
@@ -171,12 +184,14 @@ it('updates the current page while retaining the previous page in dialogue histo
     ),
   ).toEqual({ pageUrl, previousPageUrl })
   expect(
-    (await chatStorage.read(token.split('.')[0])).map(({ role }) => role),
+    (await chatStorage.read(await requireDialogue(chatStorage, token))).map(
+      ({ role }) => role,
+    ),
   ).toEqual(['user', 'assistant', 'user', 'assistant'])
 })
 
 it('looks up the current page through GraphQL and persists tool calls and results', async () => {
-  const token = await chatStorage.issue()
+  const token = await createToken(null, chatStorage.database)
   expect(
     await send(
       token,
@@ -185,7 +200,10 @@ it('looks up the current page through GraphQL and persists tool calls and result
     ),
   ).toEqual({ id: fixture.id, title: fixture.title })
   expect(lookups).toContain(fixture.uri)
-  const history = await chatStorage.read(token.split('.')[0])
+  const history = await chatStorage.read(
+    await requireDialogue(chatStorage, token),
+  )
+
   expect(history.filter(({ role }) => role === 'user')).toHaveLength(1)
   expect(history.filter(({ role }) => role === 'assistant')).toHaveLength(1)
   const calls = history.filter(({ role }) => role === 'tool_call')

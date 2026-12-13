@@ -1,21 +1,24 @@
-storage/*
-uploads/*
-node_modules/
-build/
-.react-router/
 .env
 .env.*
-shared/*
 
 !.gitkeep
 
+/storage
+/uploads
+/node_modules
+/build
+/.react-router
+/shared
 
-docker/monitoring/.secrets/
+/docker/monitoring/.secrets
 
 docker/monitoring/alertmanager/generated.json
 
-coverage/
-playwright-report/
-test-results/
+/coverage
+/playwright-report
+/test-results
 
 !docker/.env.example
+
+# Локальный Codex-программист и его состояние.
+/.codex

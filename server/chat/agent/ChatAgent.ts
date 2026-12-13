@@ -23,30 +23,33 @@ export class ChatAgent {
     input: AgentRunContext<S>,
     options: AgentRunOptions = {},
   ): Promise<AgentResult> {
-    let chatId: string | null
+    let chatDialogueId: string | null
     let authStatus = 401
     try {
       if (!token?.trim()) {
         throw new Error('Не был получен токен')
       }
       authStatus = 503
-      chatId = await input.storage.verify(`Bearer ${token}`)
+      chatDialogueId = await input.storage.resolveDialogue(token, input.userId)
       authStatus = 401
-      if (!chatId) {
-        throw new Error('Недействительный токен чата')
+      if (!chatDialogueId) {
+        throw new Error('Недействительный токен доступа')
       }
     } catch (error) {
       logDevError('chat.verify', error)
       throw new AgentError(
-        chatErrorMessage(error, 'Не удалось проверить токен чата'),
+        chatErrorMessage(error, 'Не удалось проверить токен доступа'),
         authStatus,
         undefined,
         { cause: error },
-        authStatus === 401 ? 'INVALID_DIALOG_TOKEN' : undefined,
+        authStatus === 401 ? 'INVALID_ACCESS_TOKEN' : undefined,
       )
     }
-    let context: AgentContext<S> = { ...input, chatId }
-    await options.onEvent?.({ type: 'authenticated', chatId }, context.signal)
+    let context: AgentContext<S> = { ...input, chatDialogueId }
+    await options.onEvent?.(
+      { type: 'authenticated', chatDialogueId },
+      context.signal,
+    )
     if (!content.trim() || content.length > 16000) {
       throw new AgentError('Некорректное сообщение', 400)
     }
@@ -54,12 +57,14 @@ export class ChatAgent {
     const stream = options.stream ?? true
     const message: StoredMessage = {
       pageUrl,
+      userId: context.userId,
       id: randomUUID(),
       createdAt: new Date().toISOString(),
       role: 'user',
       success: true,
       content: content.trim(),
     }
+
     let busy = this.busy.get(storage)
     if (!busy) {
       busy = new Set<string>()
@@ -67,11 +72,16 @@ export class ChatAgent {
     }
     const key = context.config.apiKey
     const model = context.config.model
-    const rejected = busy.has(chatId) ? 409 : this.active >= 8 ? 429 : undefined
+    const rejected = busy.has(chatDialogueId)
+      ? 409
+      : this.active >= 8
+        ? 429
+        : undefined
+
     const ownsSlot = rejected === undefined
     if (ownsSlot) {
       this.active += 1
-      busy.add(chatId)
+      busy.add(chatDialogueId)
     }
     const scope = createRunScope(context.signal, context.config.timeoutMs)
     context = { ...context, signal: scope.signal }
@@ -79,6 +89,7 @@ export class ChatAgent {
       context.signal.throwIfAborted()
       await options.onEvent?.({ type: 'content', content }, context.signal)
     }
+
     let stage = 'save_user_message'
     let userSaved = false
     let answerSaved = false
@@ -96,7 +107,7 @@ export class ChatAgent {
       if (context.receive) {
         await context.receive(message, context)
       } else {
-        await storage.append(chatId, message)
+        await storage.append(chatDialogueId, message)
       }
       userSaved = true
       if (rejected) {
@@ -109,7 +120,7 @@ export class ChatAgent {
       }
       if (!key || !model) {
         logDevError('chat.configuration', new Error('Помощник не настроен'), {
-          chatId,
+          chatDialogueId,
           messageId: message.id,
           missing: [!key && 'CHAT_API_KEY', !model && 'CHAT_MODEL'].filter(
             Boolean,
@@ -120,7 +131,7 @@ export class ChatAgent {
         throw new Error(publicError)
       }
       stage = 'read_history'
-      const history = await storage.read(chatId)
+      const history = await storage.read(chatDialogueId)
       const messages = contextMessages(history, message)
       stage = 'provider_url'
       providerUrl = context.client.endpoint
@@ -137,6 +148,7 @@ export class ChatAgent {
               : content,
         })),
       ]
+
       for (let round = 0; round < 9; round += 1) {
         const { content: roundContent, calls } = await (async () => {
           for (let attempt = 0; ; attempt += 1) {
@@ -163,17 +175,19 @@ export class ChatAgent {
                 },
                 context.signal,
               )
+
               providerStatus = upstream.status
               providerRequestId =
                 upstream.headers.get('x-request-id') ??
                 upstream.headers.get('request-id')
               const providerError = await readProviderError(upstream, stream, {
-                chatId,
+                chatDialogueId,
                 messageId: message.id,
                 model,
                 providerUrl,
                 providerRequestId,
               })
+
               if (providerError) {
                 responseBody = providerError.body
                 failureStatus = providerError.status
@@ -205,7 +219,7 @@ export class ChatAgent {
                 throw error
               }
               logDevError('chat.provider_retry', error, {
-                chatId,
+                chatDialogueId,
                 messageId: message.id,
                 stage,
                 providerStatus,
@@ -217,6 +231,7 @@ export class ChatAgent {
             }
           }
         })()
+
         if (context.signal.aborted) {
           throw new Error('Запрос отменён')
         }
@@ -242,6 +257,7 @@ export class ChatAgent {
               await write(content)
             },
           )
+
           conversation.push({
             role: 'tool',
             tool_call_id: call.id,
@@ -250,10 +266,11 @@ export class ChatAgent {
         }
       }
       stage = 'save_assistant_message'
-      await storage.append(chatId, {
+      await storage.append(chatDialogueId, {
         id: answerId,
         createdAt: answerCreatedAt,
         role: 'assistant',
+        userId: context.userId,
         success: true,
         replyToId: message.id,
         content: answer,
@@ -263,7 +280,7 @@ export class ChatAgent {
       return { id: answerId, success: true, content: answer, usage }
     } catch (error) {
       logDevError('chat.request', error, {
-        chatId,
+        chatDialogueId,
         messageId: message.id,
         stage,
         model,
@@ -276,10 +293,11 @@ export class ChatAgent {
       })
       if (userSaved && !answerSaved) {
         try {
-          await storage.append(chatId, {
+          await storage.append(chatDialogueId, {
             id: answerId,
             createdAt: answerCreatedAt,
             role: 'assistant',
+            userId: context.userId,
             replyToId: message.id,
             success: false,
             usage,
@@ -300,7 +318,7 @@ export class ChatAgent {
           })
         } catch (storageError) {
           logDevError('chat.save_error', storageError, {
-            chatId,
+            chatDialogueId,
             messageId: message.id,
             answerId,
           })
@@ -316,7 +334,7 @@ export class ChatAgent {
       scope.dispose()
       if (ownsSlot) {
         this.active -= 1
-        busy.delete(chatId)
+        busy.delete(chatDialogueId)
       }
     }
   }

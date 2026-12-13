@@ -1,8 +1,7 @@
-import { UserDocument, UserStatusEnum } from '../gql/generated'
 import type { FC } from 'react'
 import { renderToString } from 'react-dom/server'
 import { createElement } from 'react'
-import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client'
+import { ApolloClient, ApolloLink, InMemoryCache, gql } from '@apollo/client'
 import {
   createRequestHandler,
   redirect,
@@ -23,6 +22,12 @@ import { loadRoot } from './rootLoader.server'
 vi.mock('../gql/apolloClient/createApolloClient', () => ({ default: vi.fn() }))
 
 const clients: ApolloClient[] = []
+const query = gql`
+  query Value($key: String!) {
+    value(key: $key)
+  }
+`
+
 const Empty: FC = () => null
 
 beforeEach(() => {
@@ -34,6 +39,7 @@ beforeEach(() => {
       link: ApolloLink.empty(),
       cache: new InMemoryCache(),
     })
+
     vi.spyOn(client, 'stop')
     clients.push(client)
     return client
@@ -74,6 +80,7 @@ function handler(
               )
               return null
             }
+
             renderToString(
               createElement(
                 RequestApolloContext.Provider,
@@ -113,30 +120,12 @@ function handler(
       },
     },
   }
+
   return createRequestHandler(build, 'test')
 }
 
 function writeValue(client: ApolloClient, key: string): void {
-  client.writeQuery({
-    query: UserDocument,
-    variables: { where: { id: key } },
-    data: {
-      object: {
-        __typename: 'User',
-        id: key,
-        createdAt: '2026-01-01T00:00:00.000Z',
-        updatedAt: '2026-01-01T00:00:00.000Z',
-        username: null,
-        fullname: null,
-        image: null,
-        content: null,
-        intro: null,
-        sudo: false,
-        status: UserStatusEnum.ACTIVE,
-        isAiAgent: false,
-      },
-    },
-  })
+  client.writeQuery({ query, variables: { key }, data: { value: key } })
 }
 
 describe('request Apollo context', () => {
@@ -145,6 +134,7 @@ describe('request Apollo context', () => {
       () => null,
       () => null,
     )(new Request('http://site/parent/child'))
+
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
       root: {},
@@ -157,6 +147,7 @@ describe('request Apollo context', () => {
     const childFinished = new Promise<void>((resolve) => {
       releaseParent = resolve
     })
+
     const seen: ApolloClient[] = []
     const handle = handler(
       async ({ context }) => {
@@ -175,11 +166,13 @@ describe('request Apollo context', () => {
         return { child: true }
       },
     )
+
     const response = await handle(
       new Request('http://site/parent/child', {
         headers: { authorization: 'Bearer first' },
       }),
     )
+
     expect(response.status).toBe(200)
     expect(seen[0]).toBe(seen[1])
     expect(createApolloClient).toHaveBeenCalledTimes(1)
@@ -191,8 +184,8 @@ describe('request Apollo context', () => {
     })
     const payload = await response.json()
     expect(payload.root.initialApolloState.ROOT_QUERY).toMatchObject({
-      'user({"where":{"id":"parent"}})': { __ref: 'User:parent' },
-      'user({"where":{"id":"child"}})': { __ref: 'User:child' },
+      'value({"key":"parent"})': 'parent',
+      'value({"key":"child"})': 'child',
     })
     expect(payload.parent).not.toHaveProperty('initialApolloState')
     expect(payload.child).not.toHaveProperty('initialApolloState')
@@ -211,12 +204,13 @@ describe('request Apollo context', () => {
         return null
       },
     )
+
     const response = await handle(new Request('http://site/parent/child.data'))
     expect(response.status).toBe(200)
     const body = await response.text()
     expect(body).toContain('initialApolloState')
-    expect(body).toContain('User:parent')
-    expect(body).toContain('User:child')
+    expect(body).toContain('value({\\"key\\":\\"parent\\"})')
+    expect(body).toContain('value({\\"key\\":\\"child\\"})')
     expect(createApolloClient).toHaveBeenCalledTimes(1)
     expect(clients[0].stop).toHaveBeenCalledTimes(1)
   })
@@ -231,6 +225,7 @@ describe('request Apollo context', () => {
       },
       () => null,
     )
+
     const responses = await Promise.all(
       ['first', 'second'].map((authorization) =>
         handle(
@@ -240,9 +235,11 @@ describe('request Apollo context', () => {
         ),
       ),
     )
+
     const bodies = await Promise.all(
       responses.map((response) => response.text()),
     )
+
     expect(clients).toHaveLength(2)
     expect(clients[0]).not.toBe(clients[1])
     expect(bodies[0]).toContain('first')
@@ -267,6 +264,7 @@ describe('request Apollo context', () => {
         },
         () => null,
       )
+
       const response = await handle(new Request('http://site/parent/child'))
       expect(response.status).toBe(outcome === 'redirect' ? 302 : 500)
       expect(clients[0].stop).toHaveBeenCalledTimes(1)

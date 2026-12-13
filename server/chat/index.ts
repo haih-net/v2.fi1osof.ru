@@ -1,4 +1,4 @@
-import type { Knex } from 'knex'
+import { createContext } from '../context'
 import express, { type Express, type Request, type Response } from 'express'
 import { logDevError } from '../errorLogging'
 import { ChatStorage, chatStorage } from './storage'
@@ -10,28 +10,22 @@ import { createChatResponse } from './http/response'
 
 type setupChatProps = {
   app: Express
-  usersDatabase: Knex
   storage: ChatStorage | undefined
 }
 
 export const setupChat = ({
   app,
-  usersDatabase,
   storage = chatStorage,
 }: setupChatProps): void => {
-  const chatMessages = createChatMessages({
-    storage,
-    usersDatabase,
-    sendNotify: undefined,
-  })
+  const chatMessages = createChatMessages({ storage, sendNotify: undefined })
   const agent = new ChatAgent()
   app.post(
     '/api/chat',
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response): Promise<void> => {
       res.setHeader('Cache-Control', 'no-store, no-transform')
-      let chatId: string | undefined
-      const token = req.get('dialog-token')
+      let chatDialogueId: string | undefined
+      const token = req.get('access-token')
       if (
         typeof req.body?.message !== 'string' ||
         !req.body.message.trim() ||
@@ -51,36 +45,42 @@ export const setupChat = ({
       const pageUrl = parsePageUrl(req.get('X-Chat-Page-Url'))
       const origin =
         req.get('origin') || `${req.protocol}://${req.get('host') || 'unknown'}`
+
       const controller = new AbortController()
       const disconnect = (): void =>
         controller.abort(new Error('Клиент закрыл соединение'))
+
       res.on('close', disconnect)
       const delivery = createChatResponse(res, stream, controller.signal)
       try {
+        const { currentUser } = await createContext(req, storage.database)
         const context = createAgentContext({
+          userId: currentUser?.id,
           storage,
           pageUrl,
           authorization: req.headers.authorization,
           signal: controller.signal,
           endpoint: `http://127.0.0.1:${req.socket.localPort}/api`,
           receive: (message, context) =>
-            chatMessages.receive(context.chatId, message, origin),
+            chatMessages.receive(context.chatDialogueId, message, origin),
         })
+
         const result = await agent.run(req.body.message, token, context, {
           stream,
           onEvent: async (event, signal) => {
             if (event.type === 'authenticated') {
-              chatId = event.chatId
+              chatDialogueId = event.chatDialogueId
             }
             await delivery.event(event, signal)
           },
           diagnostics: () => ({ headersSent: res.headersSent }),
         })
+
         try {
           await delivery.finish(result)
         } catch (error) {
           logDevError('chat.request', error, {
-            chatId,
+            chatDialogueId,
             answerId: result.id,
             stage: stream ? 'finish_stream' : 'finish_json',
             headersSent: res.headersSent,

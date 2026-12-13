@@ -11,7 +11,9 @@ export function translated<T extends RecordBase>(
     locale === 'en' || locale === 'vi'
       ? record[locale]?.[String(field)]
       : undefined
+
   const value =
     typeof candidate === 'string' && candidate ? candidate : record[field]
+
   return typeof value === 'string' ? value : null
 }

@@ -1,13 +1,14 @@
+import { withAccessToken } from '../AccessToken/helpers/withAccessToken'
 import React, { useCallback, useEffect, useReducer, useRef } from 'react'
 import {
-  useCreateFeedbackTokenMutation,
+  useCreateAccessTokenMutation,
   useSubmitFeedbackMutation,
 } from 'app/gql/generated'
-import { useAppContext } from '../../hooks/useAppContext'
+import { useAppContext } from 'app/Custom/components/AppContext'
 import { FeedbackDialog } from './styles'
 
 interface FeedbackState {
-  token: string
+  requestId: string
   openedAt: number
   contacts: string
   message: string
@@ -17,7 +18,7 @@ interface FeedbackState {
 }
 
 const initialState: FeedbackState = {
-  token: '',
+  requestId: '',
   openedAt: 0,
   contacts: '',
   message: '',
@@ -33,12 +34,13 @@ const feedbackReducer = (
 
 export const FeedbackForm: React.FC = () => {
   const { isFeedbackOpen: open, closeFeedback } = useAppContext() ?? {}
-  const [createFeedbackToken] = useCreateFeedbackTokenMutation()
+  const [createAccessToken] = useCreateAccessTokenMutation()
   const [submitFeedback] = useSubmitFeedbackMutation()
   const [
-    { token, openedAt, contacts, message, error, receipt, pending },
+    { requestId, openedAt, contacts, message, error, receipt, pending },
     dispatch,
   ] = useReducer(feedbackReducer, initialState)
+
   const dialog = useRef<HTMLDialogElement>(null)
   const submitting = useRef(false)
   const close = useCallback((): void => {
@@ -46,6 +48,7 @@ export const FeedbackForm: React.FC = () => {
       closeFeedback?.()
     }
   }, [closeFeedback])
+
   useEffect(() => {
     if (!open) {
       dialog.current?.close()
@@ -54,7 +57,12 @@ export const FeedbackForm: React.FC = () => {
     dialog.current?.showModal()
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    dispatch({ openedAt: Date.now(), error: '', receipt: '', token: '' })
+    dispatch({
+      openedAt: Date.now(),
+      error: '',
+      receipt: '',
+      requestId: crypto.randomUUID(),
+    })
     return () => {
       document.body.style.overflow = overflow
     }
@@ -75,18 +83,12 @@ export const FeedbackForm: React.FC = () => {
       submitting.current = true
       dispatch({ pending: true, error: '' })
       try {
-        let messageToken = token
-        if (!messageToken) {
-          const { data } = await createFeedbackToken()
-          if (!data?.createChatToken) {
-            throw new Error('Не удалось получить токен. Попробуйте ещё раз.')
-          }
-          messageToken = data.createChatToken
-          dispatch({ token: messageToken })
-        }
-        const { data } = await submitFeedback({
-          variables: { data: { token: messageToken, contacts, message } },
-        })
+        const { data } = await withAccessToken(createAccessToken, (token) =>
+          submitFeedback({
+            variables: { data: { token, requestId, contacts, message } },
+          }),
+        )
+
         if (!data?.submitFeedback) {
           throw new Error('Не удалось отправить сообщение. Попробуйте ещё раз.')
         }
@@ -103,8 +105,9 @@ export const FeedbackForm: React.FC = () => {
         dispatch({ pending: false })
       }
     },
-    [token, contacts, message, openedAt, createFeedbackToken, submitFeedback],
+    [requestId, contacts, message, openedAt, submitFeedback, createAccessToken],
   )
+
   const onCancel = useCallback(
     (event: React.SyntheticEvent): void => {
       event.preventDefault()
@@ -112,6 +115,7 @@ export const FeedbackForm: React.FC = () => {
     },
     [close],
   )
+
   const onBackdrop = useCallback(
     (event: React.MouseEvent<HTMLDialogElement>): void => {
       if (event.target !== dialog.current || !dialog.current) {
@@ -129,16 +133,19 @@ export const FeedbackForm: React.FC = () => {
     },
     [close],
   )
+
   const onContacts = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>): void =>
       dispatch({ contacts: event.target.value }),
     [],
   )
+
   const onMessage = useCallback(
     (event: React.ChangeEvent<HTMLTextAreaElement>): void =>
       dispatch({ message: event.target.value }),
     [],
   )
+
   return (
     <FeedbackDialog
       ref={dialog}

@@ -8,9 +8,10 @@ type MessageRowProps = { entry: Entry }
 
 export const MessageRow: React.FC<MessageRowProps> = ({ entry }) => {
   const { data, loading, error } = useChatMessageQuery({
-    variables: { chatId: entry.chatId, messageId: entry.id },
+    variables: { chatDialogueId: entry.chatDialogueId, messageId: entry.id },
     fetchPolicy: 'network-only',
   })
+
   return (
     <article className="message-card">
       <header className="message-meta">
@@ -36,7 +37,7 @@ export const MessageRow: React.FC<MessageRowProps> = ({ entry }) => {
         </span>
         <span>
           <Link
-            to={`/admin-panel/chat/dialogues/${encodeURIComponent(entry.chatId)}`}
+            to={`/admin-panel/chat/dialogues/${encodeURIComponent(entry.chatDialogueId)}`}
           >
             Открыть диалог
           </Link>

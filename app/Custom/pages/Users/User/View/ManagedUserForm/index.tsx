@@ -1,3 +1,5 @@
+import { Select } from 'app/Custom/components/controls/Select'
+import { TextField } from 'app/Custom/components/controls/TextField'
 import { lazy, Suspense, useCallback } from 'react'
 import { useController, FormProvider, useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
@@ -10,6 +12,7 @@ import {
   type UpdateUserMutationVariables,
   type UserFragment,
 } from 'app/gql/generated'
+import { UserAvatar } from 'app/Custom/components/UserAvatar'
 import { Button } from 'app/Custom/components/Button'
 import {
   FileUploader,
@@ -22,6 +25,7 @@ const MarkdownEditor = lazy(async () => ({
   default: (await import('app/Custom/components/Markdown/Editor'))
     .MarkdownEditor,
 }))
+
 type FormData = UpdateUserMutationVariables['data'] &
   Pick<CreateUserMutationVariables['data'], 'email'>
 const schema: yup.ObjectSchema<FormData> = yup.object({
@@ -45,6 +49,10 @@ export const ManagedUserForm: React.FC<{
   onCreated?: (id: string) => void
   closeForm: () => void
 }> = ({ user, closeForm, onCreated }) => {
+  const renderAvatar = useCallback<
+    NonNullable<FileUploaderProps['renderPreview']>
+  >((src) => <UserAvatar user={user} src={src} size={72} />, [user])
+
   const { addMessage } = useSnackbar() ?? {}
   const [create] = useCreateUserMutation()
   const [update] = useUpdateUserMutation()
@@ -63,23 +71,38 @@ export const ManagedUserForm: React.FC<{
       isAiAgent: user?.isAiAgent ?? false,
     },
   })
+
+  const { field: status } = useController({
+    control: form.control,
+    name: 'status',
+  })
+
+  const changeStatus = useCallback(
+    (value: string | null): void => status.onChange(value || undefined),
+    [status],
+  )
+
   const { field: image } = useController({
     control: form.control,
     name: 'image',
   })
+
   const { field: intro } = useController({
     control: form.control,
     name: 'intro',
   })
+
   const { field: content } = useController({
     control: form.control,
     name: 'content',
   })
+
   const { onChange: setImage } = image
   const changeImage = useCallback<NonNullable<FileUploaderProps['onChange']>>(
     (file) => setImage(file?.path ?? null),
     [setImage],
   )
+
   const { dirtyFields } = form.formState
   const submit = async ({ email, password, ...profile }: FormData) => {
     try {
@@ -88,6 +111,7 @@ export const ManagedUserForm: React.FC<{
         username: profile.username || null,
         password: password || undefined,
       }
+
       if (user) {
         for (const key of Object.keys(
           data,
@@ -99,6 +123,7 @@ export const ManagedUserForm: React.FC<{
         const result = await update({
           variables: { where: { id: user.id }, data },
         })
+
         if (!result.data?.updateUser) {
           throw new Error('Unable to update user')
         }
@@ -110,6 +135,7 @@ export const ManagedUserForm: React.FC<{
         const result = await create({
           variables: { data: { ...data, email: email || null, password } },
         })
+
         if (!result.data?.createUser) {
           throw new Error('Unable to create user')
         }
@@ -123,6 +149,7 @@ export const ManagedUserForm: React.FC<{
       })
     }
   }
+
   return (
     <FormProvider {...form}>
       <UserEditFormStyled onSubmit={form.handleSubmit(submit)}>
@@ -143,28 +170,27 @@ export const ManagedUserForm: React.FC<{
           )}
           <label>
             {user ? 'New password' : 'Password'}
-            <input
+            <TextField
               type="password"
               autoComplete="new-password"
               required={!user}
               {...form.register('password')}
             />
           </label>
-          <label>
-            Status
-            <select
-              {...form.register('status', {
-                setValueAs: (value) => value || undefined,
-              })}
-            >
-              {!user && <option value="">Site default</option>}
-              {Object.values(UserStatusEnum).map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            {...status}
+            label="Status"
+            value={status.value ?? ''}
+            onChange={changeStatus}
+            disabled={form.formState.isSubmitting}
+            options={[
+              ...(!user ? [{ id: '', text: 'Site default' }] : []),
+              ...Object.values(UserStatusEnum).map((value) => ({
+                id: value,
+                text: value,
+              })),
+            ]}
+          />
           <label>
             <input type="checkbox" {...form.register('sudo')} />
             Sudo access
@@ -176,6 +202,7 @@ export const ManagedUserForm: React.FC<{
           <div>
             Profile image
             <FileUploader
+              renderPreview={renderAvatar}
               value={image.value ? `/images/resized/middle/${image.value}` : ''}
               onChange={changeImage}
               disabled={form.formState.isSubmitting}
