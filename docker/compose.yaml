@@ -219,6 +219,9 @@ services:
 
   mailhog:
     image: mailhog/mailhog
+    networks:
+      - default
+      - external
 volumes:
   varnish-cache: null
   prometheus-data: null

@@ -67,3 +67,30 @@ it('adopts an existing SQLite database without recreating its tables or losing r
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it('reopens a migrated SQLite database after user_version exceeds the legacy upgrader', async () => {
+  const directory = await mkdtemp('server/database/data/managed-version-test-')
+  const filename = join(directory, 'managed.sqlite')
+  vi.stubEnv('DATABASE_FILENAME', filename)
+  const first = createDatabase()
+  try {
+    await migrateDatabase(first)
+  } finally {
+    await first.destroy()
+  }
+  const raw = new Database(filename)
+  try {
+    raw.pragma('user_version = 10')
+  } finally {
+    raw.close()
+  }
+  const reopened = createDatabase()
+  try {
+    expect((await migrateDatabase(reopened))[1]).toEqual([])
+    expect(await reopened.schema.hasTable('CodexDialog')).toBe(true)
+  } finally {
+    await reopened.destroy()
+    vi.unstubAllEnvs()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
